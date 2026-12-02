@@ -1,0 +1,16 @@
+{
+  "name": "pdf-opener",
+  "version": "1.2.0",
+  "private": true,
+  "description": "PDF便捷打开工具：点击 PDF 后一选即开，用完即退，不留后台",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle",
+    "installer": "node scripts/build-installer.mjs",
+    "test": "node test/picker-test.mjs",
+    "dist": "npm run build && npm run installer && node scripts/collect-dist.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0"
+  }
+}

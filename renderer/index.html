@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PDF便捷打开工具</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="drag">
+        <span class="brand-dot"></span>
+        <span class="brand-name">PDF便捷打开工具</span>
+        <span class="brand-tag" id="modeTag">选择程序</span>
+      </div>
+      <button class="icon-btn" id="btnClose" title="退出" aria-label="退出">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+
+    <!-- 选择视图：点击 PDF 后看到的就是这一屏 -->
+    <main class="view" id="chooserView">
+      <section class="hero">
+        <div class="pdf-badge">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 3v5h5"/>
+            <path d="M9 14h6M9 17.5h4"/>
+          </svg>
+        </div>
+        <div class="hero-text">
+          <div class="hero-title">选择打开方式</div>
+          <div class="file-name" id="fileName">正在读取文件…</div>
+          <div class="file-path" id="filePath">&nbsp;</div>
+        </div>
+      </section>
+
+      <div class="section-label">
+        <span>可用程序</span>
+        <span class="section-hint">单击立即打开</span>
+      </div>
+      <div class="app-list" id="appList"></div>
+
+      <footer class="foot">
+        <button class="other-btn" id="btnOther">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 14h3"/></svg>
+          软件选择…
+        </button>
+        <span class="kbd-hint"><kbd>1</kbd>–<kbd>9</kbd> 快捷选择 <i>·</i> <kbd>Esc</kbd> 取消</span>
+      </footer>
+    </main>
+
+    <!-- 管理视图：从开始菜单直接启动时看到 -->
+    <main class="view hidden" id="settingsView">
+      <section class="settings-head">
+        <div class="settings-icon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 15l2 2 4-4"/></svg>
+        </div>
+        <div>
+          <h2>管理 PDF 打开方式</h2>
+          <p>选中程序后立即退出，常驻后台为零</p>
+        </div>
+      </section>
+
+      <div class="status-card" id="statusCard">
+        <span class="status-dot" id="statusDot"></span>
+        <div class="status-text">
+          <strong id="statusTitle">检查中…</strong>
+          <small id="statusDesc">&nbsp;</small>
+        </div>
+      </div>
+
+      <div class="row-actions">
+        <button class="primary-btn" id="btnInstall">一键接管 PDF</button>
+        <button class="ghost-btn" id="btnRestore">恢复原关联</button>
+      </div>
+      <button class="link-btn" id="btnWinSettings">打开 Windows 默认应用设置（必要时确认一次）</button>
+      <button class="picker-entry" id="btnPicker">
+        <span class="picker-entry-icon">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+        </span>
+        <span class="picker-entry-text"><strong>软件选择</strong><small>勾选要显示的程序，也能添加系统里其他 PDF 软件</small></span>
+        <svg class="arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+
+      <div class="section-label settings-label">
+        <span>程序管理</span>
+        <span class="section-hint">可添加任意 PDF 软件</span>
+      </div>
+      <div class="manage-list" id="manageList"></div>
+      <button class="add-btn" id="btnAdd">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        添加自定义程序
+      </button>
+      <p class="note" id="noteText">接管后双击任意 PDF 都会先弹出选择框，点一下即用对应程序打开，随后本程序自动退出。文件图标沿用原来的 WPS 图标，不会改变外观。Windows 11 若要求确认，请在默认应用设置里选一次“PDF便捷打开工具”。</p>
+    </main>
+
+    <!-- 软件选择视图：内置的程序管理 / 选择界面 -->
+    <main class="view hidden" id="pickerView">
+      <section class="settings-head">
+        <div class="settings-icon picker-head-icon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+        </div>
+        <div>
+          <h2>软件选择</h2>
+          <p id="pickerHint">勾选程序以显示在选择框中</p>
+        </div>
+      </section>
+
+      <div class="search-row">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+        <input id="pickerSearch" type="text" placeholder="搜索名称或路径" autocomplete="off" />
+      </div>
+
+      <div class="picker-scroll" id="pickerList"></div>
+
+      <footer class="foot">
+        <button class="other-btn" id="btnPickerBack">← 返回</button>
+        <span class="kbd-hint" id="pickerCount">—</span>
+        <div class="picker-actions">
+          <button class="ghost-btn" id="btnPickerAdd">添加程序…</button>
+          <button class="primary-btn" id="btnPickerDone">完成</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal hidden" id="modal">
+    <div class="modal-card">
+      <h3>添加程序</h3>
+      <label class="field">
+        <span>显示名称</span>
+        <input id="appName" type="text" placeholder="例如：Adobe Acrobat" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>程序路径</span>
+        <span class="path-row">
+          <input id="appPath" type="text" placeholder="选择 .exe 文件" autocomplete="off" />
+          <button class="browse-btn" id="btnBrowse">浏览</button>
+        </span>
+      </label>
+      <div class="modal-actions">
+        <button class="ghost-btn" id="btnCancel">取消</button>
+        <button class="primary-btn" id="btnSaveApp">添加</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

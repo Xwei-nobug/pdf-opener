@@ -1,0 +1,77 @@
+# PDF便捷打开工具
+
+点击 PDF 后先弹出一个小选择框，点一下用 WPS、知云文献翻译、小绿鲸、Zotero 等程序打开；选完立即退出，不驻留后台。
+
+- 约 3.3 MB，Tauri + WebView2，启动快
+- 自动扫描常见 PDF 软件，无需手工配置路径
+- 内置「软件选择」界面：勾选要显示的程序、自动发现系统里其他能打开 PDF 的程序、拖动卡片或一键置顶调整顺序
+- 现代化浅色卡片界面，支持数字键 1–9 快选（顺序与软件选择里的排序一致）、Esc 取消
+- 接管后 PDF 图标沿用系统原来的图标（例如 WPS），不会变成选择器图标
+- 安装目录可选；安装时可选择是否注册为默认 PDF 应用
+- 卸载时自动清理注册表与配置
+
+## 支持的软件
+
+自动识别：WPS Office、知云文献翻译、小绿鲸、Zotero、Adobe Acrobat / Reader、Foxit PDF Reader、SumatraPDF、PDF-XChange、Microsoft Edge。
+
+也可以在选择器里通过「添加自定义程序」指定任意 `.exe`。
+
+## 使用
+
+1. 运行安装包，选择安装目录。
+2. 勾选「设为默认 PDF 应用」并完成安装。
+3. Windows 11 如果弹出默认应用设置，请选择「PDF便捷打开工具」一次（系统 UCPD 保护不允许程序静默修改默认关联）。
+4. 之后双击任意 PDF，会先出现选择框；点击目标程序即可打开。
+5. 点选择框左下角「软件选择…」，可勾选显示哪些程序、添加系统里其他 PDF 软件，并拖动卡片排序；排在最前的程序就是选择框第一项，对应数字键 1。
+
+不想接管时，可在软件管理界面点「恢复原关联」，或在 Windows 默认应用里改回 WPS。
+
+## 开发
+
+```bash
+npm install
+npm run dev
+```
+
+构建安装包、运行界面测试：
+
+```bash
+npm run dist
+node test/picker-test.mjs
+```
+
+`picker-test.mjs` 用本机 Chromium 渲染真实前端并 mock Tauri 调用，覆盖软件选择、勾选、拖动排序与快捷键顺序。
+
+产物在 `dist/`：
+
+- `pdf-opener-setup-<版本>.exe`：安装包
+- `pdf-opener.exe`：绿色版
+
+> 构建需要 Rust 工具链与 Node.js 20+；Windows 上会自动使用 Tauri 缓存的 NSIS。
+
+## 目录
+
+```
+renderer/           前端界面（原生 HTML/CSS/JS）
+src-tauri/src/       Rust 后端：软件扫描、启动、关联注册
+installer/           自定义 NSIS 安装器（安装路径 + 默认关联选项）
+scripts/             构建、产物收集与 GitHub Release 发布脚本
+test/                前端界面自动化测试
+```
+
+## 发布
+
+```bash
+npm run dist
+node scripts/publish-release.mjs v1.2.0 --notes RELEASE_NOTES.md dist/pdf-opener-setup-1.2.0.exe
+```
+
+推送 `v*` 标签也会触发 GitHub Actions 自动构建并生成草稿 Release。
+
+发布脚本从 Git 凭据管理器读取 GitHub token，不会把 token 写进仓库。
+
+## 说明
+
+- 程序只在点击 PDF 时启动，选完程序后立即退出，没有托盘、没有常驻服务。
+- 关联注册只写入当前用户（HKCU），不需要管理员权限。
+- Windows 11 自 24H2 起对 `.pdf` 等敏感关联启用 UCPD 保护，任何第三方程序都无法静默改写默认应用；安装器会打开系统设置由用户确认一次。

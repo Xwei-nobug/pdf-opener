@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer
+        env:
+          NSIS_PATH: C:\Program Files (x86)\NSIS
+        run: npm run dist
+
+      - name: Draft GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PDF便捷打开工具 ${{ github.ref_name }}
+          body: Windows 安装包与绿色版见下方资产。
+          draft: true
+          files: |
+            dist/pdf-opener-setup-*.exe
+            dist/pdf-opener.exe

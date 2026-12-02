@@ -1,0 +1,27 @@
+[package]
+name = "pdf-opener"
+version = "1.2.0"
+description = "PDF 打开选择器"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+winreg = "0.52"
+glob = "0.3"
+rfd = "0.15"
+md-5 = "0.10"
+base64 = "0.22"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Registry", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
