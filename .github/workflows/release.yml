@@ -1,10 +1,14 @@
 name: Release
 
+# 只手动触发：由 scripts/publish-release.mjs 经 API 创建 tag 时不会再次触发，
+# 避免与本地发布脚本产出的正式 Release 撞成两份草稿。
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布标签（例如 v1.0.0）
+        required: true
+        default: v1.0.0
 
 permissions:
   contents: write
@@ -33,12 +37,14 @@ jobs:
           NSIS_PATH: C:\Program Files (x86)\NSIS
         run: npm run dist
 
-      - name: Draft GitHub release
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: PDF便捷打开工具 ${{ github.ref_name }}
+          tag_name: ${{ inputs.tag }}
+          name: PDF便捷打开工具 ${{ inputs.tag }}
           body: Windows 安装包与绿色版见下方资产。
-          draft: true
+          draft: false
+          generate_release_notes: true
           files: |
             dist/pdf-opener-setup-*.exe
             dist/pdf-opener.exe

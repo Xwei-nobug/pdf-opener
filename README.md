@@ -66,7 +66,7 @@ npm run dist
 node scripts/publish-release.mjs v1.0.0 --notes RELEASE_NOTES.md dist/pdf-opener-setup-1.0.0.exe
 ```
 
-推送 `v*` 标签也会触发 GitHub Actions 自动构建并生成草稿 Release。
+也可以在 GitHub Actions 页面手动运行 `Release` 工作流（填标签名）由 CI 构建并发布。工作流只在手动触发时运行，避免和上面的本地发布脚本重复产出 Release。
 
 发布脚本从 Git 凭据管理器读取 GitHub token，不会把 token 写进仓库。
 
