@@ -57,7 +57,12 @@ struct Config {
     previous_default: Option<String>,
     #[serde(default)]
     previous_user_choice: Option<UserChoiceBackup>,
-    /// 第一次接管时原 PDF 程序的图标，后续接管始终沿用，避免变成选择器图标。
+    /// 第一次接管时原 PDF 程序的 ProgID、类型名与图标，后续接管始终沿用，
+    /// 保证资源管理器里的文件图标和「类型」列不被本程序改变。
+    #[serde(default)]
+    original_prog_id: Option<String>,
+    #[serde(default)]
+    original_type_name: Option<String>,
     #[serde(default)]
     original_icon: Option<String>,
     /// 用户在「软件选择」界面里取消勾选的程序（按 id），不再出现在选择框。
@@ -899,6 +904,87 @@ fn find_progid_icon(prog: &str) -> Option<String> {
     None
 }
 
+fn is_our_prog(s: &str) -> bool {
+    s.eq_ignore_ascii_case(PROG_ID) || s.to_lowercase().starts_with("pdfopener")
+}
+
+/// 读原 ProgID 在注册表里显示的文件类型名（默认值优先，其次 FriendlyName）。
+fn find_progid_display(prog: &str) -> Option<String> {
+    for (hive, base) in [
+        (HKEY_CURRENT_USER, r"Software\Classes\"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Classes\"),
+    ] {
+        let path = format!("{}{}", base, prog);
+        if let Ok(k) = RegKey::predef(hive).open_subkey(&path) {
+            for value in ["", "FriendlyName"] {
+                if let Ok(s) = k.get_value::<String, _>(value) {
+                    let s = s.trim().to_string();
+                    if !s.is_empty() && !s.contains("PDF便捷打开工具") {
+                        return Some(s);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 找出安装之前的 PDF 关联 ProgID。
+/// 接管后 UserChoice 会指向本程序，所以还要回退到 .pdf 的 OpenWithProgids 列表，
+/// 否则第二次运行就找不到原来的 WPS / Office，图标和类型名都会丢。
+fn resolve_original_prog(cfg: &Config) -> Option<String> {
+    let mut candidates: Vec<String> = Vec::new();
+    let mut push = |s: String| {
+        let s = s.trim().to_string();
+        if !s.is_empty() && !is_our_prog(&s) && !candidates.contains(&s) {
+            candidates.push(s);
+        }
+    };
+
+    if let Some(p) = &cfg.original_prog_id {
+        push(p.clone());
+    }
+    if let Some(p) = &cfg.previous_default {
+        push(p.clone());
+    }
+    if let Some(uc) = &cfg.previous_user_choice {
+        push(uc.prog_id.clone());
+    }
+    if let Ok(uc) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(USER_CHOICE) {
+        if let Ok(p) = uc.get_value::<String, _>("ProgId") {
+            push(p);
+        }
+    }
+    for (hive, base) in [
+        (HKEY_CURRENT_USER, r"Software\Classes\"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Classes\"),
+    ] {
+        let root = RegKey::predef(hive);
+        let pdf = format!("{}.pdf", base);
+        if let Ok(k) = root.open_subkey(&pdf) {
+            if let Ok(p) = k.get_value::<String, _>("") {
+                push(p);
+            }
+        }
+        let ow = format!("{}.pdf\\OpenWithProgids", base);
+        if let Ok(k) = root.open_subkey(&ow) {
+            for (name, _) in k.enum_values().flatten() {
+                push(name);
+            }
+        }
+    }
+    // 常见兜底，覆盖部分把 ProgID 写在别处的安装。
+    for p in ["KWPS.PDF.9", "AcroExch.Document.DC", "MSEdgePDF", "ChromePDF"] {
+        push(p.to_string());
+    }
+
+    candidates
+        .into_iter()
+        .find(|p| find_progid_icon(p).is_some() || find_progid_display(p).is_some())
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn LocalFree(hmem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
@@ -1240,18 +1326,15 @@ fn install_association_impl(use_current_exe: bool) -> Result<Value, String> {
         t
     };
 
-    // 原关联的程序与图标：图标沿用原来的（例如 WPS），不换成选择器图标。
-    let old_prog = hkcu
-        .open_subkey(USER_CHOICE)
-        .ok()
-        .and_then(|uc| uc.get_value::<String, _>("ProgId").ok())
-        .filter(|s| !s.is_empty() && s != PROG_ID)
-        .or_else(|| {
-            hkcu.open_subkey(PDF_CLASS)
-                .ok()
-                .and_then(|c| c.get_value::<String, _>("").ok())
-                .filter(|s| !s.is_empty() && s != PROG_ID)
-        });
+    // 原关联的 ProgID、类型名与图标：全部持久化，后续每次接管都沿用，
+    // 即便 UserChoice 已经指向本程序也不会退化成本程序的图标/类型名。
+    let old_prog = resolve_original_prog(&cfg);
+    if cfg.original_prog_id.is_none() {
+        cfg.original_prog_id = old_prog.clone();
+    }
+    if cfg.original_type_name.is_none() {
+        cfg.original_type_name = old_prog.as_deref().and_then(find_progid_display);
+    }
     if cfg.original_icon.is_none() {
         cfg.original_icon = old_prog.as_deref().and_then(find_progid_icon);
     }
@@ -1279,9 +1362,14 @@ fn install_association_impl(use_current_exe: bool) -> Result<Value, String> {
     let (prog, _) = hkcu
         .create_subkey(r"Software\Classes\PdfOpener.PDF")
         .map_err(|e| e.to_string())?;
-    prog.set_value("", &"PDF便捷打开工具")
-        .map_err(|e| e.to_string())?;
-    prog.set_value("FriendlyName", &"PDF便捷打开工具")
+    // 资源管理器「类型」列读的是 ProgID 的显示名，沿用安装前的值
+    // （例如「WPS PDF 文档」），不写本程序的产品名。
+    let display_name = cfg
+        .original_type_name
+        .clone()
+        .unwrap_or_else(|| "PDF 文档".to_string());
+    prog.set_value("", &display_name).map_err(|e| e.to_string())?;
+    prog.set_value("FriendlyName", &display_name)
         .map_err(|e| e.to_string())?;
 
     let (cmd, _) = hkcu
