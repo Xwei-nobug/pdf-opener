@@ -8,7 +8,7 @@ ManifestDPIAwareness PerMonitorV2
 !include "FileFunc.nsh"
 
 !define PRODUCT_NAME "PDF便捷打开工具"
-!define PRODUCT_VERSION "1.2.0"
+!define PRODUCT_VERSION "1.0.0"
 !define PRODUCT_PUBLISHER "Xwei"
 !define PRODUCT_EXE "pdf-opener.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"

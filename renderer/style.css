@@ -228,6 +228,23 @@ body::before {
 }
 .other-btn:hover { background: #f0f2fb; border-color: #c9d0ff; color: var(--accent); }
 
+.settings-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 33px; padding: 0 13px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: #5b6479;
+  font-size: 11.5px; font-weight: 600; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.settings-btn:hover { background: #f0f2fb; border-color: #c9d0ff; color: var(--accent); }
+
+.back-link {
+  margin: 0 0 8px; padding: 0; border: 0;
+  background: transparent; color: var(--accent);
+  font-size: 11px; cursor: pointer; text-align: left;
+}
+.back-link:hover { text-decoration: underline; }
+
 .kbd-hint { font-size: 10.5px; color: #a1a9ba; white-space: nowrap; }
 .kbd-hint i { font-style: normal; padding: 0 3px; }
 kbd {
@@ -391,7 +408,12 @@ kbd {
 .sortable .drag-handle:hover { color: var(--accent); }
 .drag-handle.placeholder { visibility: hidden; cursor: default; }
 .picker-card.sortable { cursor: default; }
-.picker-card.dragging { opacity: .45; border-style: dashed; }
+body.dragging-app, body.dragging-app .drag-handle { cursor: grabbing; }
+body.dragging-app { user-select: none; }
+.picker-card.dragging {
+  opacity: .85; border-style: dashed; border-color: var(--accent);
+  background: #f4f6ff; box-shadow: 0 10px 24px rgba(60, 72, 140, .16);
+}
 .picker-card.drag-over { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(89, 104, 245, .13); }
 
 .top-btn {

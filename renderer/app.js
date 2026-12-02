@@ -91,34 +91,12 @@
         ? "当前默认：" + status.currentProgId + "（接管后文件图标不变）"
         : "点击下方按钮注册，再到 Windows 默认应用设置里确认一次";
 
-    $("manageList").innerHTML = apps.length
-      ? apps.map((a) => {
-          const tint = a.color + "18";
-          return (
-            '<div class="app-card" style="--c:' + esc(a.color) + ';--tint:' + esc(tint) + ';cursor:default">' +
-            '<span class="app-mark">' + esc(a.mark) + "</span>" +
-            '<span class="app-meta"><strong>' + esc(a.name) + "</strong><small>" + esc(a.desc) + "</small></span>" +
-            (a.custom
-              ? '<button class="remove-btn" data-id="' + esc(a.id) + '" title="移除"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
-              : '<span class="key">已识别</span>') +
-            "</div>"
-          );
-        }).join("")
-      : '<div class="empty">尚未检测到可用程序</div>';
-
-    $("manageList").querySelectorAll(".remove-btn").forEach((btn) => {
-      btn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        try {
-          const r = await api("remove_custom_app", { id: btn.dataset.id });
-          apps = r.apps || [];
-          renderSettings(await api("get_status"));
-          toast("已移除");
-        } catch (e) {
-          toast(errText(e));
-        }
-      });
-    });
+    // 程序清单、显隐与排序已合并到「软件选择」界面，这里只显示概览。
+    const hint = $("pickerEntryHint");
+    if (hint) {
+      hint.textContent =
+        (status.apps || []).length + " 个程序已启用 · 勾选显示、拖动排序、添加其他 PDF 软件";
+    }
   }
 
   async function reloadSettings() {
@@ -134,10 +112,9 @@
     const sortable = kind === "installed";
     return (
       '<div class="picker-card' + (sortable ? " sortable" : "") + '" data-kind="' + kind + '" data-id="' + esc(a.id) +
-      '" data-name="' + esc(a.name) + '" data-path="' + esc(a.path) + '"' +
-      (sortable ? ' draggable="true"' : "") + ">" +
+      '" data-name="' + esc(a.name) + '" data-path="' + esc(a.path) + '">' +
       (sortable
-        ? '<span class="drag-handle" title="拖动调整顺序">⠿</span>'
+        ? '<span class="drag-handle" data-drag="1" title="按住拖动调整顺序">⠿</span>'
         : '<span class="drag-handle placeholder"></span>') +
       '<label class="picker-check"><input type="checkbox" data-toggle="' + esc(a.id) + '"' +
       (enabled ? " checked" : "") + " /></label>" +
@@ -240,51 +217,75 @@
       });
     });
 
-    // 拖动排序：只对「已识别的程序」生效，系统候选需要先勾选加入。
-    const cards = Array.prototype.slice.call(
-      $("pickerList").querySelectorAll('.picker-card[data-kind="installed"]')
-    );
-    let draggingId = null;
-    cards.forEach((card) => {
-      card.addEventListener("dragstart", (e) => {
-        if (e.target && e.target.closest && e.target.closest("input, button")) {
-          e.preventDefault();
-          return;
+    // 拖动排序：WebView2 里 HTML5 drag&drop 不触发，改用鼠标事件自己实现。
+    // 整张卡片都能起拖（复选框 / 按钮除外），左侧手柄只是视觉提示。
+    $("pickerList").querySelectorAll('.picker-card[data-kind="installed"]')
+      .forEach((card) => {
+        card.addEventListener("mousedown", (e) => {
+          if (e.target && e.target.closest && e.target.closest("input, button")) return;
+          startPickerDrag(e, card);
+        });
+      });
+  }
+
+  let pickerDragActive = false;
+  function startPickerDrag(e, card) {
+    if (e.button !== 0 || pickerDragActive || !card) return;
+    if (e.target && e.target.closest && e.target.closest("input, button")) return;
+    e.preventDefault();
+    pickerDragActive = true;
+    const list = $("pickerList");
+    const getCards = () =>
+      Array.prototype.slice.call(list.querySelectorAll('.picker-card[data-kind="installed"]'));
+    const originalIds = getCards().map((c) => c.dataset.id);
+    card.classList.add("dragging");
+    document.body.classList.add("dragging-app");
+
+    const onMove = (ev) => {
+      const all = getCards();
+      let anchor = null;
+      for (const c of all) {
+        if (c === card) continue;
+        const r = c.getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) {
+          anchor = c;
+          break;
         }
-        draggingId = card.dataset.id;
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", draggingId);
+      }
+      if (anchor) {
+        if (anchor.previousElementSibling !== card) list.insertBefore(card, anchor);
+      } else {
+        const last = all[all.length - 1];
+        if (last && last !== card && last.nextElementSibling !== card) {
+          list.insertBefore(card, last.nextSibling);
         }
-        card.classList.add("dragging");
-      });
-      card.addEventListener("dragend", () => {
-        draggingId = null;
-        cards.forEach((c) => c.classList.remove("dragging", "drag-over"));
-      });
-      card.addEventListener("dragover", (e) => {
-        if (!draggingId || card.dataset.id === draggingId) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-        card.classList.add("drag-over");
-      });
-      card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
-      card.addEventListener("drop", async (e) => {
-        e.preventDefault();
-        card.classList.remove("drag-over");
-        if (!draggingId || draggingId === card.dataset.id) return;
-        const visibleIds = cards.map((c) => c.dataset.id);
-        const from = visibleIds.indexOf(draggingId);
-        const to = visibleIds.indexOf(card.dataset.id);
-        if (from < 0 || to < 0) return;
-        const moved = draggingId;
-        const next = visibleIds.slice();
-        next.splice(from, 1);
-        next.splice(to, 0, moved);
-        draggingId = null;
-        await persistOrder(fullOrderAfter(visibleIds, next));
-      });
-    });
+      }
+    };
+
+    const cleanup = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      window.removeEventListener("blur", onCancel);
+      card.classList.remove("dragging");
+      document.body.classList.remove("dragging-app");
+      pickerDragActive = false;
+    };
+
+    const onUp = () => {
+      const newIds = getCards().map((c) => c.dataset.id);
+      cleanup();
+      if (newIds.join() !== originalIds.join()) {
+        persistOrder(fullOrderAfter(originalIds, newIds));
+      }
+    };
+    const onCancel = () => {
+      cleanup();
+      renderPicker(); // 放弃拖动，恢复原来的顺序
+    };
+
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+    window.addEventListener("blur", onCancel);
   }
 
   async function loadPicker() {
@@ -294,12 +295,37 @@
     renderPicker();
   }
 
+  let settingsFrom = "menu";
+
+  async function openSettings() {
+    settingsFrom = "chooser";
+    $("chooserView").classList.add("hidden");
+    $("pickerView").classList.add("hidden");
+    $("settingsView").classList.remove("hidden");
+    $("btnSettingsBack").classList.remove("hidden");
+    $("modeTag").textContent = "v1.0.0 · 管理";
+    try {
+      const status = await api("get_status");
+      apps = status.apps || [];
+      renderSettings(status);
+    } catch (e) {
+      toast(errText(e));
+    }
+  }
+
+  function backToChooser() {
+    $("settingsView").classList.add("hidden");
+    $("chooserView").classList.remove("hidden");
+    $("modeTag").textContent = "v1.0.0 · 选择程序";
+    renderChooser();
+  }
+
   async function openPicker(from) {
     pickerFrom = from;
     $("chooserView").classList.add("hidden");
     $("settingsView").classList.add("hidden");
     $("pickerView").classList.remove("hidden");
-    $("modeTag").textContent = "v1.2.0 · 软件选择";
+    $("modeTag").textContent = "v1.0.0 · 软件选择";
     $("pickerHint").textContent = hasPdf
       ? "勾选要显示的程序，或点「用它打开」立即打开当前 PDF"
       : "勾选要显示在选择框中的程序";
@@ -318,11 +344,12 @@
       apps = status.apps || [];
       if (pickerFrom === "settings") {
         $("settingsView").classList.remove("hidden");
-        $("modeTag").textContent = "v1.2.0 · 管理";
+        $("btnSettingsBack").classList.toggle("hidden", settingsFrom !== "chooser");
+        $("modeTag").textContent = "v1.0.0 · 管理";
         renderSettings(status);
       } else {
         $("chooserView").classList.remove("hidden");
-        $("modeTag").textContent = "v1.2.0 · 选择程序";
+        $("modeTag").textContent = "v1.0.0 · 选择程序";
         renderChooser();
       }
     } catch (e) {
@@ -358,7 +385,8 @@
   });
 
   // 「其他应用」原先调用系统打开方式对话框，容易卡住/无响应；改为内置软件选择界面。
-  $("btnOther").addEventListener("click", () => openPicker("chooser"));
+  $("btnSettings").addEventListener("click", openSettings);
+  $("btnSettingsBack").addEventListener("click", backToChooser);
   $("btnPicker").addEventListener("click", () => openPicker("settings"));
   $("btnPickerBack").addEventListener("click", closePicker);
   $("btnPickerDone").addEventListener("click", closePicker);
@@ -403,7 +431,6 @@
     }
   });
 
-  $("btnAdd").addEventListener("click", openModal);
   $("btnCancel").addEventListener("click", closeModal);
   $("modal").addEventListener("click", (e) => {
     if (e.target === $("modal")) closeModal();
@@ -455,6 +482,7 @@
     }
     if (e.key === "Escape") {
       if (!$("pickerView").classList.contains("hidden")) closePicker();
+      else if (!$("settingsView").classList.contains("hidden") && settingsFrom === "chooser") backToChooser();
       else api("quit");
       return;
     }
@@ -475,10 +503,11 @@
       apps = status.apps || [];
 
       if (hasPdf) {
-        $("modeTag").textContent = "v1.2.0 · 选择程序";
+        $("modeTag").textContent = "v1.0.0 · 选择程序";
         renderChooser();
       } else {
-        $("modeTag").textContent = "v1.2.0 · 管理";
+        $("modeTag").textContent = "v1.0.0 · 管理";
+        settingsFrom = "menu";
         $("chooserView").classList.add("hidden");
         $("settingsView").classList.remove("hidden");
         renderSettings(status);

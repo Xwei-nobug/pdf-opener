@@ -1,6 +1,6 @@
 [package]
 name = "pdf-opener"
-version = "1.2.0"
+version = "1.0.0"
 description = "PDF 打开选择器"
 edition = "2021"
 
