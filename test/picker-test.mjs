@@ -78,7 +78,12 @@ const invoke = async (cmd, args = {}) => {
     case "get_initial_pdf":
       return "C:/docs/demo.pdf";
     case "get_status":
-      return { apps: visibleApps(), isDefault: false, currentProgId: "KWPS.PDF.9" };
+      return {
+        apps: visibleApps(),
+        isDefault: false,
+        currentProgId: "KWPS.PDF.9",
+        githubUrl: "https://github.com/Xwei-nobug/pdf-opener",
+      };
     case "get_picker_data":
       return {
         installed: allApps().map((a) => ({ ...a, enabled: !state.disabled.includes(a.id) })),
@@ -104,6 +109,7 @@ const invoke = async (cmd, args = {}) => {
       state.custom = state.custom.filter((a) => a.id !== args.id);
       return { ok: true, apps: visibleApps() };
     }
+    case "open_github":
     case "open_with":
     case "open_with_path":
     case "quit":
@@ -154,6 +160,13 @@ check(
   "软件选择已合并进设置页",
   (await page.locator("#btnPicker").count()) === 1 && (await page.locator("#manageList").count()) === 0
 );
+check(
+  "设置页显示 GitHub 地址",
+  (await page.textContent("#githubUrlText")).includes("github.com/Xwei-nobug/pdf-opener")
+);
+await page.click("#btnGithub");
+await page.waitForTimeout(100);
+check("GitHub 入口调用系统浏览器而非页面跳转", state.calls.some(([c]) => c === "open_github") && (await page.url()) === html);
 
 await page.click("#btnPicker");
 await page.waitForSelector("#pickerView:not(.hidden)");

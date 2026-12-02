@@ -336,6 +336,7 @@ kbd {
   transition: border-color .16s, background .16s, transform .16s;
 }
 .picker-entry:hover { border-color: #c9d0ff; background: #fafbff; transform: translateY(-1px); }
+.github-entry .picker-entry-icon { color: #24292f; background: rgba(36, 41, 47, .08); }
 .picker-entry-icon {
   width: 32px; height: 32px; flex: 0 0 32px;
   display: grid; place-items: center; border-radius: 9px;

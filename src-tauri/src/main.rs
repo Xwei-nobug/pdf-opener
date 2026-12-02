@@ -16,6 +16,7 @@ use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
 const PROG_ID: &str = "PdfOpener.PDF";
+const GITHUB_URL: &str = "https://github.com/Xwei-nobug/pdf-opener";
 const EXE_NAME: &str = "PdfOpener.exe";
 const USER_CHOICE: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice";
@@ -633,6 +634,34 @@ extern "system" {
     );
 }
 
+/// 直接问系统「.pdf 现在到底由谁打开」，比自己拼注册表判断可靠。
+/// kind: 1=COMMAND, 2=EXECUTABLE, 3=FRIENDLYDOCNAME, 15=DEFAULTICON, 20=PROGID
+fn assoc_query_string(kind: i32, assoc: &str) -> Option<String> {
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_NONE, ASSOCSTR};
+
+    let wide: Vec<u16> = assoc.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut buf = vec![0u16; 2048];
+    let mut len: u32 = buf.len() as u32;
+    // 注意这个 API 有 6 个参数：pszAssoc(".pdf") 和 pszExtra(NULL) 是两个独立参数。
+    let hr = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR(kind),
+            PCWSTR(wide.as_ptr()),
+            PCWSTR(std::ptr::null()),
+            Some(PWSTR(buf.as_mut_ptr())),
+            &mut len,
+        )
+    };
+    if hr.is_err() {
+        return None;
+    }
+    let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
 fn notify_assoc_changed() {
     unsafe {
         // SHCNE_ASSOCCHANGED | SHCNF_IDLIST
@@ -1115,18 +1144,85 @@ fn write_user_choice(prog: &str) -> Result<String, String> {
     Ok(hash)
 }
 
+fn is_our_prog_id(s: &str) -> bool {
+    if is_our_prog(s) {
+        return true;
+    }
+    // 「打开方式 → 始终使用此应用」时，Windows 常写成 Applications\pdf-opener.exe。
+    let s = s.to_lowercase();
+    s.contains("pdf-opener") || s.contains("pdfopener")
+}
+
+fn is_our_exe_command(s: &str) -> bool {
+    let s = s.to_lowercase();
+    s.contains("pdf-opener.exe") || s.contains("pdfopener.exe")
+}
+
+/// 系统实际打开 .pdf 的命令是否指向本程序。
+/// 只看 UserChoice.ProgId 是否等于 PdfOpener.PDF 会漏掉很多情况：
+/// 用户手动选「始终使用此应用」、HKLM 级默认值、Applications\exe 形式的 ProgID 等。
 fn is_default() -> bool {
+    for kind in [2i32, 1i32] {
+        // EXECUTABLE / COMMAND
+        if let Some(v) = assoc_query_string(kind, ".pdf") {
+            if is_our_exe_command(&v) {
+                return true;
+            }
+        }
+    }
+    if let Some(p) = assoc_query_string(20, ".pdf") {
+        if is_our_prog_id(&p) {
+            return true;
+        }
+    }
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     if let Ok(uc) = hkcu.open_subkey(USER_CHOICE) {
         let prog: String = uc.get_value("ProgId").unwrap_or_default();
-        if !prog.is_empty() {
-            return prog == PROG_ID;
+        if is_our_prog_id(&prog) {
+            return true;
         }
     }
-    hkcu.open_subkey(PDF_CLASS)
-        .and_then(|c| c.get_value::<String, _>(""))
-        .map(|v| v == PROG_ID)
-        .unwrap_or(false)
+    for (hive, key) in [
+        (HKEY_CURRENT_USER, r"Software\Classes\.pdf"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\.pdf"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Classes\.pdf"),
+    ] {
+        if let Ok(k) = RegKey::predef(hive).open_subkey(key) {
+            if let Ok(v) = k.get_value::<String, _>("") {
+                if is_our_prog_id(&v) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn current_prog_id() -> String {
+    if let Some(p) = assoc_query_string(20, ".pdf") {
+        return p;
+    }
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(uc) = hkcu.open_subkey(USER_CHOICE) {
+        if let Ok(p) = uc.get_value::<String, _>("ProgId") {
+            if !p.is_empty() {
+                return p;
+            }
+        }
+    }
+    for (hive, key) in [
+        (HKEY_CURRENT_USER, r"Software\Classes\.pdf"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\.pdf"),
+    ] {
+        if let Ok(k) = RegKey::predef(hive).open_subkey(key) {
+            if let Ok(v) = k.get_value::<String, _>("") {
+                if !v.is_empty() {
+                    return v;
+                }
+            }
+        }
+    }
+    String::new()
 }
 
 /* ------------------------------------------------- official default-assoc API */
@@ -1191,23 +1287,12 @@ fn get_initial_pdf() -> Option<String> {
 #[tauri::command]
 fn get_status() -> Value {
     let cfg = load_config();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let current_prog = hkcu
-        .open_subkey(USER_CHOICE)
-        .ok()
-        .and_then(|uc| uc.get_value::<String, _>("ProgId").ok())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            hkcu.open_subkey(PDF_CLASS)
-                .ok()
-                .and_then(|c| c.get_value::<String, _>("").ok())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_default();
+    let current_prog = current_prog_id();
     json!({
         "apps": detect_apps(&cfg),
         "isDefault": is_default(),
         "currentProgId": current_prog,
+        "githubUrl": GITHUB_URL,
         "installedPath": install_dir().join(EXE_NAME).to_string_lossy(),
         "previousDefault": cfg.previous_default,
         "previousUserChoice": cfg.previous_user_choice,
@@ -1562,6 +1647,15 @@ fn open_default_settings() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_github() -> Result<(), String> {
+    Command::new("explorer.exe")
+        .arg(GITHUB_URL)
+        .spawn()
+        .map_err(|e| format!("打开 GitHub 失败：{e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 fn pick_exe() -> Option<String> {
     rfd::FileDialog::new()
         .add_filter("可执行程序", &["exe"])
@@ -1620,11 +1714,48 @@ mod tests {
         );
         assert_eq!(h, "PCCqEmkvW2Y=");
     }
+
+    #[test]
+    fn default_detection_accepts_windows_open_with_progids() {
+        // 用户在 Windows「打开方式 → 始终使用此应用」里选 exe 时，
+        // UserChoice.ProgId 常写成 Applications\pdf-opener.exe，而不是我们的 ProgID。
+        assert!(is_our_prog_id("PdfOpener.PDF"));
+        assert!(is_our_prog_id(r"Applications\pdf-opener.exe"));
+        assert!(is_our_prog_id("Applications\\PdfOpener.exe"));
+        assert!(!is_our_prog_id("KWPS.PDF.9"));
+        assert!(!is_our_prog_id("MSEdgePDF"));
+
+        assert!(is_our_exe_command(
+            r#""C:\Users\Me\AppData\Local\Programs\PDF便捷打开工具\pdf-opener.exe" "%1""#
+        ));
+        assert!(is_our_exe_command(r"C:\Tools\PdfOpener.exe"));
+        assert!(!is_our_exe_command(
+            r#""D:\金山WPS\WPS Office\office6\wps.exe" /pdf "%1""#
+        ));
+    }
 }
 
 fn main() {
     // 静默安装/恢复：便于部署脚本或命令行一键接管，执行完立刻退出。
     let args: Vec<String> = env::args().collect();
+    // 在别的电脑上排查「明明接管了却显示没接管」时，可直接看系统实际关联。
+    if args.iter().any(|a| a == "--status") {
+        println!("{}", get_status());
+        return;
+    }
+    if args.iter().any(|a| a == "--debug-assoc") {
+        for (kind, name) in [
+            (1, "COMMAND"),
+            (2, "EXECUTABLE"),
+            (3, "FRIENDLYDOCNAME"),
+            (15, "DEFAULTICON"),
+            (20, "PROGID"),
+        ] {
+            println!("{} = {:?}", name, assoc_query_string(kind, ".pdf"));
+        }
+        println!("isDefault = {}", is_default());
+        return;
+    }
     if args.iter().any(|a| a == "--install-and-default") {
         match install_and_default_impl() {
             Ok(v) => println!("{}", v),
@@ -1701,6 +1832,7 @@ fn main() {
             restore_association,
             uninstall_app,
             open_default_settings,
+            open_github,
             pick_exe,
             add_custom_app,
             remove_custom_app,

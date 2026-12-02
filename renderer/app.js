@@ -97,6 +97,10 @@
       hint.textContent =
         (status.apps || []).length + " 个程序已启用 · 勾选显示、拖动排序、添加其他 PDF 软件";
     }
+    const gh = $("githubUrlText");
+    if (gh && status.githubUrl) {
+      gh.textContent = status.githubUrl.replace(/^https?:\/\//, "");
+    }
   }
 
   async function reloadSettings() {
@@ -389,6 +393,13 @@
   $("btnSettings").addEventListener("click", openSettings);
   $("btnSettingsBack").addEventListener("click", backToChooser);
   $("btnPicker").addEventListener("click", () => openPicker("settings"));
+  $("btnGithub").addEventListener("click", async () => {
+    try {
+      await api("open_github");
+    } catch (e) {
+      toast(errText(e));
+    }
+  });
   $("btnPickerBack").addEventListener("click", closePicker);
   $("btnPickerDone").addEventListener("click", closePicker);
   $("btnPickerAdd").addEventListener("click", openModal);
