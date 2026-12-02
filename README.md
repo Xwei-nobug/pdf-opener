@@ -10,15 +10,40 @@
 - 安装目录可选；安装时可选择是否注册为默认 PDF 应用
 - 卸载时自动清理注册表与配置
 
+## 下载（点这里）
+
+最新版 **v1.0.0**：https://github.com/Xwei-nobug/pdf-opener/releases/tag/v1.0.0
+
+在 GitHub 页面上的**点击位置**：
+
+```
+仓库首页  https://github.com/Xwei-nobug/pdf-opener
+│
+├─ 右侧栏「Releases」  ← ① 点这里（也可点顶部的 Releases 标签）
+│   └─ 最新版「v1.0.0」  ← ② 点这里
+│       └─ 页面最底部「Assets」  ← ③ 展开（若已折叠，点左侧小三角）
+│           ├─ pdf-opener-setup-1.0.0.exe  ← ④ 点这个下载【安装包，推荐】
+│           └─ pdf-opener.exe              ← 或点这个下载【绿色版】
+│
+└─ 注意：不要点「Source code (zip)」，那是源码不是程序
+```
+
+不想一层层找，直接点这两个链接：
+
+- **[下载安装包 `pdf-opener-setup-1.0.0.exe`（1.10 MB）](https://github.com/Xwei-nobug/pdf-opener/releases/download/v1.0.0/pdf-opener-setup-1.0.0.exe)** ← 推荐，安装时可选路径
+- **[下载绿色版 `pdf-opener.exe`（3.25 MB）](https://github.com/Xwei-nobug/pdf-opener/releases/download/v1.0.0/pdf-opener.exe)** ← 单个 exe 直接运行，不写注册表
+
+仅支持 Windows（需要 WebView2，Win10/11 一般已自带）。
+
 ## 支持的软件
 
 自动识别：WPS Office、知云文献翻译、小绿鲸、Zotero、Adobe Acrobat / Reader、Foxit PDF Reader、SumatraPDF、PDF-XChange、Microsoft Edge。
 
-也可以在选择器里通过「添加自定义程序」指定任意 `.exe`。
+也可以在「设置 → 软件选择 → 添加程序…」里浏览指定任意 `.exe`。
 
 ## 使用
 
-1. 运行安装包，选择安装目录。
+1. 按上面「下载」章节拿到安装包，运行它并选择安装目录。
 2. 勾选「设为默认 PDF 应用」并完成安装。
 3. Windows 11 如果弹出默认应用设置，请选择「PDF便捷打开工具」一次（系统 UCPD 保护不允许程序静默修改默认关联）。
 4. 之后双击任意 PDF，会先出现选择框；点击目标程序即可打开。
