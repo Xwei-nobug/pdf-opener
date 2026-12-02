@@ -159,6 +159,14 @@ await page.click("#btnPicker");
 await page.waitForSelector("#pickerView:not(.hidden)");
 check("从设置页进入软件选择界面", await page.isVisible("#pickerView"));
 check("已识别分组含 4 项", (await pickerCards()).length === 4);
+check(
+  "已识别程序不显示「用它打开」",
+  (await page.locator('#pickerList .picker-card[data-kind="installed"] button[data-open]').count()) === 0
+);
+check(
+  "系统候选保留「用它打开」",
+  (await page.locator('#pickerList .picker-card[data-kind="system"] button[data-open]').count()) > 0
+);
 check("系统候选分组已渲染", (await names("#pickerList .picker-group")).some((t) => t.includes("系统中其他")));
 check("拖动排序提示存在", (await page.textContent("#pickerList .picker-group")).includes("拖动"));
 

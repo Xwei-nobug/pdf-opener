@@ -121,7 +121,8 @@
       '<span class="app-mark" style="--c:' + esc(a.color) + ";--tint:" + esc(tint) + '">' + esc(a.mark) + "</span>" +
       '<span class="app-meta"><strong>' + esc(a.name) + "</strong><small>" + esc(a.desc) + "</small></span>" +
       (sortable ? '<button class="top-btn" data-top="' + esc(a.id) + '" title="移到最前">↑ 置顶</button>' : "") +
-      (hasPdf ? '<button class="pick-open" data-open="' + esc(a.path) + '">用它打开</button>' : "") +
+      // 「用它打开」只给系统里尚未加入的候选程序；已识别程序直接回选择框点卡片即可。
+      (!sortable && hasPdf ? '<button class="pick-open" data-open="' + esc(a.path) + '">用它打开</button>' : "") +
       "</div>"
     );
   }
@@ -327,8 +328,8 @@
     $("pickerView").classList.remove("hidden");
     $("modeTag").textContent = "v1.0.0 · 软件选择";
     $("pickerHint").textContent = hasPdf
-      ? "勾选要显示的程序，或点「用它打开」立即打开当前 PDF"
-      : "勾选要显示在选择框中的程序";
+      ? "勾选要显示的程序并拖动排序；下方系统候选可点「用它打开」"
+      : "勾选要显示的程序、拖动排序，也能加入系统里其他 PDF 软件";
     $("pickerSearch").value = "";
     try {
       await loadPicker();
